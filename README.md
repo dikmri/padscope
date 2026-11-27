@@ -1,29 +1,27 @@
 # PadScope
 
-**つないだゲームパッドが、Linux でどう認識され、どう反応するかを確かめる。**
+**See what Linux receives from your gamepad.**
 
-Rust と [kargui](https://github.com/dikmri/kargui) で作ったネイティブのゲームパッド診断ツールです。ゲームを起動せずに、ボタンの反応、スティックの戻り、振動まで確認できます。
+PadScope is a native gamepad diagnostics tool built with Rust and [kargui](https://github.com/dikmri/kargui). Check buttons, stick centering, trigger travel, and rumble without starting a game.
 
-[ビルドと起動](#ビルドと起動) · [接続テスト](#接続テスト) · [対応機種と振動](#対応機種と振動) · [軽さと速さ](#軽さと速さ)
+[日本語](README.ja.md) · [Build and run](#build-and-run) · [Display language](#display-language) · [Connection test](#connection-test) · [Performance](#performance)
 
-<img src="docs/screenshots/input-monitor.png" width="660" alt="GameSir Tegenaria Lite を接続した PadScope の入力モニター。ボタン配置と入力の確認数を表示">
+<img src="docs/screenshots/input-monitor-en.png" width="660" alt="PadScope showing a connected GameSir Tegenaria Lite, its control layout, and input counters">
 
-*Native gamepad diagnostics for Linux: live input, a connection checklist, and a rumble tester.*
+## What you can check
 
-## できること
-
-| 画面 | 確認できること |
+| Screen | What it shows |
 | --- | --- |
-| 入力モニター | ボタン、十字キー、スティック、トリガーの反応をパッドの位置図に表示。受信イベント数と反応を確認した入力数も見られます。 |
-| アナログ | 左右スティックの位置を座標と図で表示し、トリガーの押し込み量も表示。デッドゾーンの調整は表示だけに反映されます。 |
-| イベントログ | 直近 256 件の入力を新しい順に表示。Linux の入力コード、値、読み取り開始からの経過時間を確認できます。 |
-| 接続診断 | 接続方式、ドライバー、デバイスノード、アクセス権、軸の観測範囲を表示。接続テストと振動テストもここから実行できます。 |
+| Input Monitor | Button, D-pad, stick, and trigger activity on a controller diagram, plus received events and checked inputs. |
+| Analog | Live stick position and coordinates, trigger travel, and a display-only deadzone. |
+| Event Log | The latest 256 events, newest first, with Linux input codes, values, and elapsed time. |
+| Diagnostics | Connection type, driver, device nodes, permissions, and observed axis ranges. Run the connection and rumble tests here. |
 
-## ビルドと起動
+## Build and run
 
-Linux デスクトップと **Rust 1.95 以降**が必要です。Wayland（Hyprland）で動作を確認しています。kargui には X11 バックエンドもありますが、PadScope の実機確認は Wayland で行っています。
+Use a Linux desktop and **Rust 1.95 or later**. PadScope has been tested on Wayland (Hyprland). kargui also has an X11 backend; PadScope has not been hardware-tested on it.
 
-Debian / Ubuntu での準備例:
+On Debian and Ubuntu:
 
 ```sh
 sudo apt install git build-essential pkg-config libfontconfig1-dev libxkbcommon0 fonts-noto-cjk
@@ -36,49 +34,58 @@ cargo build --locked --release --bin padscope
 ./target/release/padscope
 ```
 
-USB で接続するか、Linux の設定で Bluetooth のペアリングを済ませてください。抜き差しは自動検出され、複数台つないだ場合は上部で対象を選べます。
+Plug in a USB controller or pair it in your desktop's Bluetooth settings. PadScope detects reconnections automatically. Use the device selector at the top if you have more than one controller.
 
-## 接続テスト
+## Display language
 
-**接続診断 → テスト開始**を開きます。順番は自由です。
+PadScope follows the Linux display language through kargui. It supports English and Japanese and falls back to English for other languages. To override the language for one launch:
 
-1. ボタンと十字キーを押して離す。
-2. 左右のスティックを各方向の端まで倒し、中央に戻す。
-3. トリガーを最後まで押して離す。
+```sh
+LANGUAGE=en ./target/release/padscope
+LANGUAGE=ja ./target/release/padscope
+```
 
-検査対象の入力をすべて確認すると **PASS** になります。「項目一覧」で残りを確認できます。対象は接続中の機器が Linux に公開する入力から決まり、振動や独立した入力として届かない本体機能は合否に含めません。
+## Connection test
 
-<img src="docs/screenshots/connection-test.png" width="460" alt="接続テストの検査項目一覧。十字キー、ボタン、スティックごとに進捗が分かる">
+Open **Diagnostics → Start Test**. You can check the inputs in any order:
 
-## 対応機種と振動
+1. Press and release every button and D-pad direction.
+2. Move the sticks to both ends of each axis, then let them return to center.
+3. Fully press and release the triggers.
 
-- **GameSir Tegenaria Lite**：実機に合わせた前面イラストと入力配置。USB の Xbox モード（Linux 標準の `xpad`）で入力と振動を確認しました。M・CAPTURE・背面ボタンは、独立した入力が届かない場合は個別に判定できません。
-- **その他のゲームパッド**：Linux がゲームパッドとして認識し、入力ノードを読み取れる機器は汎用レイアウトで扱います。ほかの機種での実機検証は未実施です。
-- **振動**：`FF_RUMBLE` を公開する書き込み可能な `evdev` デバイスが必要です。「両方」「強モーター」「弱モーター」から 350 ms の振動を要求します。振動したかは手元で確認してください。Tegenaria Lite で振動が出ない場合は、HOME と左側の X を同時に約 2 秒押して Xbox モードに切り替え、再接続を待ちます。
+Open **Checklist** to see what remains. The test shows **PASS** once every testable input has responded. The current connection determines which inputs are testable; rumble and controls that are not reported separately to Linux do not count.
 
-PadScope は既存のカーネルドライバーを使用します。`evdev`（`/dev/input/event*`）を優先し、読み取れないときは利用可能な `joydev`（`/dev/input/js*`）に切り替えます。`joydev` では振動できません。ドライバーやファームウェアを変更することもありません。
+<img src="docs/screenshots/connection-test-en.png" width="460" alt="PadScope connection-test checklist with individual steps for the D-pad, buttons, and stick axes">
 
-パッドは検出されるのに操作が見えない場合は、「接続診断 → 接続とアクセス権」でノードとエラーを確認してください。普段は一般ユーザーで起動し、権限が不足する場合は対象デバイスの udev 設定やセッション ACL を確認します。
+## Controllers and rumble
 
-## 軽さと速さ
+- **GameSir Tegenaria Lite:** a model-specific front drawing and control layout. Input and rumble were tested over USB in Xbox mode with the Linux `xpad` driver. M, CAPTURE, and rear buttons cannot be tested individually when Linux does not report them as separate inputs.
+- **Other gamepads:** use the generic layout when Linux recognizes the controller and PadScope can read its input node. Other models have not been hardware-tested.
+- **Rumble:** requires a writable `evdev` node that exposes `FF_RUMBLE`. Test both motors or either motor individually with a 350 ms pulse. Verify the vibration on the controller itself. On the Tegenaria Lite, hold HOME and X (the left face button) for about two seconds to switch to Xbox mode, then wait for it to reconnect.
 
-入力と抜き差しをイベントで処理し、入力が集中しても更新をまとめて描画します。GUI はブラウザーを同梱せず、kargui のネイティブウィンドウを使います。
+PadScope uses the existing Linux kernel drivers. It prefers `evdev` (`/dev/input/event*`) and can fall back to `joydev` (`/dev/input/js*`) for input. `joydev` does not provide rumble. PadScope does not replace or modify drivers or firmware.
 
-初回測定：Core i5-6300U、Linux x86-64 / Wayland（Hyprland）、USB ゲームパッド 1 台、リリースビルド（測定時の依存：crates.io の kargui 0.4.0）。
+If a detected controller does not respond, open **Diagnostics → Device & Permissions** to see the node and the error. Run PadScope as a normal user and check the device's udev rules or desktop-session ACLs if access is denied.
 
-| 指標 | 実測値 |
+## Performance
+
+PadScope handles input and hotplug events as they arrive and coalesces screen updates when input is busy. It uses a native kargui window, with no bundled browser.
+
+Baseline: Core i5-6300U, Linux x86-64 / Wayland (Hyprland), one USB gamepad, release build using kargui 0.4.0 from crates.io.
+
+| Metric | Measured |
 | --- | ---: |
-| プロセス起動からウィンドウが開くまで | 中央値 **82 ms**（ウォーム起動 5 回、75–109 ms） |
-| アイドル時のメモリ | RSS **30.3 MiB**（PSS 20.6 MiB） |
-| アイドル時の CPU | 1 コア換算で **0.020%**（5 秒間） |
-| リリース実行ファイル | **13.8 MiB**（未 strip） |
+| Process launch to window open | **82 ms** median (5 warm launches, 75–109 ms) |
+| Idle memory | **30.3 MiB RSS** (20.6 MiB PSS) |
+| Idle CPU | **0.020%** of one core (5-second sample) |
+| Release executable | **13.8 MiB** (unstripped) |
 
-単一環境での測定で、コールド起動や入力から描画までの遅延は測定していません。
+These results are from one machine. Cold startup and input-to-screen latency were not measured.
 
-## 開発
+## Development
 
 ```sh
 cargo test --locked --release --bin padscope
 ```
 
-kargui は、接続テストのスクロール時に古い描画が残る不具合の修正（[kargui #2](https://github.com/dikmri/kargui/pull/2)）を含む上流コミットに固定しています。公開済みの crates.io 版 0.4.0 にはこの修正が含まれていません。
+kargui is pinned to an upstream commit that includes the connection-test scroll redraw fix ([kargui #2](https://github.com/dikmri/kargui/pull/2)). The crates.io 0.4.0 release does not include that fix.

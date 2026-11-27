@@ -39,11 +39,20 @@ impl Nodes {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Transport {
+    Usb,
+    Bluetooth,
+    Virtual,
+    I2c,
+    Unknown,
+}
+
 pub(crate) struct Pad {
     pub(crate) id: u64,
-    pub(crate) name: String,
+    pub(crate) name: Option<String>,
     pub(crate) choice: String,
-    pub(crate) transport: &'static str,
+    pub(crate) transport: Transport,
     pub(crate) vid_pid: Option<(u16, u16)>,
     pub(crate) model: PadModel,
     pub(crate) driver: Option<String>,
@@ -57,14 +66,14 @@ pub(crate) struct Pad {
 
 impl Pad {
     fn new(id: u64, sys: PathBuf, nodes: Nodes) -> Self {
-        let name = text(&sys.join("name")).unwrap_or_else(|| "名称不明のゲームパッド".into());
+        let name = text(&sys.join("name"));
         let read_id = |key| u16::from_str_radix(&text(&sys.join("id").join(key))?, 16).ok();
         let transport = match read_id("bustype") {
-            Some(0x03) => "USB",
-            Some(0x05) => "Bluetooth",
-            Some(0x06) => "仮想デバイス",
-            Some(0x18) => "I²C",
-            _ => "不明",
+            Some(0x03) => Transport::Usb,
+            Some(0x05) => Transport::Bluetooth,
+            Some(0x06) => Transport::Virtual,
+            Some(0x18) => Transport::I2c,
+            _ => Transport::Unknown,
         };
         let vid_pid = read_id("vendor").zip(read_id("product"));
         let driver = sys
@@ -96,10 +105,10 @@ impl Pad {
         pad
     }
 
-    pub(crate) fn display_name(&self) -> &str {
+    pub(crate) fn display_name(&self) -> Option<&str> {
         match self.model {
-            PadModel::Generic => &self.name,
-            PadModel::TegenariaLite => "GameSir Tegenaria Lite",
+            PadModel::Generic => self.name.as_deref(),
+            PadModel::TegenariaLite => Some("GameSir Tegenaria Lite"),
         }
     }
 
@@ -119,7 +128,10 @@ impl Pad {
                 .and_then(|p| p.file_name())
                 .and_then(|s| s.to_str())
                 .unwrap_or("");
-            self.choice = format!("{}  ·  {suffix}", self.display_name());
+            self.choice = match self.display_name() {
+                Some(name) => format!("{name}  ·  {suffix}"),
+                None => suffix.to_owned(),
+            };
             self.nodes = nodes;
         }
         if let Some(connected) = self.connected.as_mut()
@@ -278,14 +290,6 @@ pub(crate) enum Motors {
 
 impl Motors {
     pub(crate) const ALL: [Self; 3] = [Self::Both, Self::Strong, Self::Weak];
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Both => "両方",
-            Self::Strong => "強モーター",
-            Self::Weak => "弱モーター",
-        }
-    }
 
     fn effect(self) -> FFEffectData {
         FFEffectData {

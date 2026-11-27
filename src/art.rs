@@ -4,6 +4,7 @@ use kargui::{Color, Image, Rect, Ui, rgb};
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
 use crate::input::{Input, PadModel};
+use crate::language::LocaleText;
 
 mod legend;
 mod tegenaria;
@@ -28,6 +29,7 @@ fn wash(color: u32, alpha: f32) -> Color {
 }
 
 pub(crate) fn brand(ui: &mut Ui) {
+    let label = ui.locale().text("PadScope logo", "PadScope のマーク");
     ui.canvas(50.0, 50.0, |d| {
         fill(d, 0.0, 0.0, 50.0, 50.0, 14.0, 0x345852);
         fill(d, 1.0, 1.0, 48.0, 48.0, 13.0, 0x203333);
@@ -53,7 +55,7 @@ pub(crate) fn brand(ui: &mut Ui) {
         d.circle((32.0, 22.0), 1.6, rgb(VIOLET));
         d.circle((35.5, 25.5), 1.6, rgb(VIOLET));
     })
-    .label("PadScope のマーク");
+    .label(label);
 }
 
 pub(crate) fn dot(ui: &mut Ui, color: u32) {
@@ -242,6 +244,7 @@ fn controller(
     (status, color): (&str, u32),
     draw: impl FnOnce(&mut Drawing),
 ) {
+    let label = ui.locale().text("Controller input map", "ゲームパッド入力の位置図");
     ui.canvas(WIDTH, HEIGHT, |d| {
         fill(d, 0.0, 0.0, WIDTH, HEIGHT, 16.0, EDGE);
         fill(d, 1.0, 1.0, WIDTH - 2.0, HEIGHT - 2.0, 15.0, FIELD);
@@ -270,7 +273,7 @@ fn controller(
 
         draw(d);
     })
-    .label("ゲームパッド入力の位置図");
+    .label(label);
 }
 
 fn generic(d: &mut Drawing, input: Option<&Input>, shell: &Image) {

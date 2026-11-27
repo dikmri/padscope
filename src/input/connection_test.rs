@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
+use kargui::Locale;
+
 use super::{Abs, Axis, Code, Input, Key, PadModel};
+use crate::language::LocaleText;
 
 const DPAD_KEYS: [Key; 4] = [
     Key::BTN_DPAD_UP,
@@ -8,7 +11,13 @@ const DPAD_KEYS: [Key; 4] = [
     Key::BTN_DPAD_DOWN,
     Key::BTN_DPAD_LEFT,
 ];
-const DIRECTION_LABELS: [&str; 4] = ["十字 上", "十字 右", "十字 下", "十字 左"];
+type LabelText = (&'static str, &'static str);
+const DIRECTION_LABELS: [&LabelText; 4] = [
+    &("D-pad Up", "十字 上"),
+    &("D-pad Right", "十字 右"),
+    &("D-pad Down", "十字 下"),
+    &("D-pad Left", "十字 左"),
+];
 const ENDS: f32 = 0.85;
 const CENTER: f32 = 0.15;
 const TRAVEL: f32 = 0.90;
@@ -25,8 +34,13 @@ pub(crate) struct ConnectionTest {
 }
 
 pub(crate) struct Check {
-    pub(crate) label: Cow<'static, str>,
+    label: CheckLabel,
     progress: Progress,
+}
+
+enum CheckLabel {
+    Invariant(Cow<'static, str>),
+    Translated(&'static LabelText),
 }
 
 #[derive(Clone, Copy)]
@@ -39,9 +53,9 @@ enum Progress {
 }
 
 impl Check {
-    fn button(label: impl Into<Cow<'static, str>>) -> Self {
+    fn button(label: CheckLabel) -> Self {
         Self {
-            label: label.into(),
+            label,
             progress: Progress::Press { pressed: false },
         }
     }
@@ -94,18 +108,26 @@ impl Check {
         matches!(self.progress, Progress::Pass)
     }
 
-    pub(crate) fn status(&self) -> &'static str {
+    pub(crate) fn label(&self, locale: Locale) -> &str {
+        match &self.label {
+            CheckLabel::Invariant(label) => label,
+            CheckLabel::Translated((english, japanese)) => locale.text(english, japanese),
+        }
+    }
+
+    pub(crate) fn status(&self, locale: Locale) -> &'static str {
         match self.progress {
             Progress::Pass => "PASS",
-            Progress::Press { pressed: false } => "押す",
-            Progress::Press { pressed: true } => "離す",
-            Progress::Centered { ends: 0 } => "両端へ",
-            Progress::Centered { ends: 1 } => "+ 側へ",
-            Progress::Centered { ends: 2 } => "− 側へ",
-            Progress::Centered { .. } => "中央へ戻す",
-            Progress::Travel { peak: false } => "最後まで押す",
-            Progress::Travel { peak: true } => "離す",
-            Progress::Change => "動かす",
+            Progress::Press { pressed: false } => locale.text("Press", "押す"),
+            Progress::Press { pressed: true } | Progress::Travel { peak: true } => {
+                locale.text("Release", "離す")
+            }
+            Progress::Centered { ends: 0 } => locale.text("To both ends", "両端へ"),
+            Progress::Centered { ends: 1 } => locale.text("Move to + end", "+ 側へ"),
+            Progress::Centered { ends: 2 } => locale.text("Move to − end", "− 側へ"),
+            Progress::Centered { .. } => locale.text("Center stick", "中央へ戻す"),
+            Progress::Travel { peak: false } => locale.text("Press fully", "最後まで押す"),
+            Progress::Change => locale.text("Move", "動かす"),
         }
     }
 }
@@ -121,7 +143,7 @@ impl ConnectionTest {
                 Abs::ABS_HAT0X
             };
             (has_axis(hat) || input.button(DPAD_KEYS[i]).is_some())
-                .then(|| Check::button(DIRECTION_LABELS[i]))
+                .then(|| Check::button(CheckLabel::Translated(DIRECTION_LABELS[i])))
         });
         let analog = input.triggers.map(|code| code.is_some_and(has_axis));
         let slots: Vec<_> = input
@@ -220,16 +242,16 @@ fn testable_axis(axis: &Axis) -> bool {
     axis.max > axis.min && axis.code.0 < Abs::ABS_MT_SLOT.0 && axis.code.0 != 0x21 // ABS_PROFILE is configuration.
 }
 
-fn button_label(model: PadModel, code: Key) -> Cow<'static, str> {
+fn button_label(model: PadModel, code: Key) -> CheckLabel {
     let label = match code {
         Key::BTN_SOUTH if model == PadModel::TegenariaLite => "A",
         Key::BTN_EAST if model == PadModel::TegenariaLite => "B",
         Key::BTN_NORTH if model == PadModel::TegenariaLite => "X",
         Key::BTN_WEST if model == PadModel::TegenariaLite => "Y",
-        Key::BTN_SOUTH => "下 (SOUTH)",
-        Key::BTN_EAST => "右 (EAST)",
-        Key::BTN_NORTH => "上 (NORTH)",
-        Key::BTN_WEST => "左 (WEST)",
+        Key::BTN_SOUTH => return CheckLabel::Translated(&("South", "下 (SOUTH)")),
+        Key::BTN_EAST => return CheckLabel::Translated(&("East", "右 (EAST)")),
+        Key::BTN_NORTH => return CheckLabel::Translated(&("North", "上 (NORTH)")),
+        Key::BTN_WEST => return CheckLabel::Translated(&("West", "左 (WEST)")),
         Key::BTN_TL => "L1",
         Key::BTN_TR => "R1",
         Key::BTN_TL2 => "L2",
@@ -237,34 +259,34 @@ fn button_label(model: PadModel, code: Key) -> Cow<'static, str> {
         Key::BTN_SELECT => "VIEW / SELECT",
         Key::BTN_START => "MENU / START",
         Key::BTN_MODE => "HOME",
-        Key::BTN_THUMBL => "L3 / 左押し込み",
-        Key::BTN_THUMBR => "R3 / 右押し込み",
-        _ => return format!("{code:?}").into(),
+        Key::BTN_THUMBL => return CheckLabel::Translated(&("L3 / Stick Click", "L3 / 左押し込み")),
+        Key::BTN_THUMBR => return CheckLabel::Translated(&("R3 / Stick Click", "R3 / 右押し込み")),
+        _ => return CheckLabel::Invariant(format!("{code:?}").into()),
     };
-    label.into()
+    CheckLabel::Invariant(label.into())
 }
 
 fn axis_check(input: &Input, code: Abs) -> Check {
     let centered = Progress::Centered { ends: 0 };
     let travel = Progress::Travel { peak: false };
     let (label, progress) = match code {
-        code if input.triggers[0] == Some(code) => ("L2 / アナログ", travel),
-        code if input.triggers[1] == Some(code) => ("R2 / アナログ", travel),
-        Abs::ABS_X => ("左スティック X", centered),
-        Abs::ABS_Y => ("左スティック Y", centered),
-        code if input.right.is_some_and(|[x, _]| x == code) => ("右スティック X", centered),
-        code if input.right.is_some_and(|[_, y]| y == code) => ("右スティック Y", centered),
-        Abs::ABS_HAT1Y => ("L1 / アナログ", travel),
-        Abs::ABS_HAT1X => ("R1 / アナログ", travel),
+        code if input.triggers[0] == Some(code) => (&("L2 / Analog", "L2 / アナログ"), travel),
+        code if input.triggers[1] == Some(code) => (&("R2 / Analog", "R2 / アナログ"), travel),
+        Abs::ABS_X => (&("Left Stick X", "左スティック X"), centered),
+        Abs::ABS_Y => (&("Left Stick Y", "左スティック Y"), centered),
+        code if input.right.is_some_and(|[x, _]| x == code) => (&("Right Stick X", "右スティック X"), centered),
+        code if input.right.is_some_and(|[_, y]| y == code) => (&("Right Stick Y", "右スティック Y"), centered),
+        Abs::ABS_HAT1Y => (&("L1 / Analog", "L1 / アナログ"), travel),
+        Abs::ABS_HAT1X => (&("R1 / Analog", "R1 / アナログ"), travel),
         _ => {
             return Check {
-                label: format!("{code:?}").into(),
+                label: CheckLabel::Invariant(format!("{code:?}").into()),
                 progress: Progress::Change,
             };
         }
     };
     Check {
-        label: label.into(),
+        label: CheckLabel::Translated(label),
         progress,
     }
 }
@@ -299,6 +321,26 @@ mod tests {
         assert!(input.test.as_ref().unwrap().cleared());
         input.start_test(PadModel::Generic);
         assert_eq!(input.test.as_ref().unwrap().counts(), (0, 1));
+    }
+
+    #[test]
+    fn checklist_relabels_the_same_pending_input_without_resetting_progress() {
+        let now = Instant::now();
+        let key = Key::BTN_DPAD_RIGHT;
+        let mut input = Input::new(vec![button(key, false)], vec![], now);
+        input.start_test(PadModel::Generic);
+        let check = input.test.as_ref().unwrap().checks().next().unwrap();
+        assert_eq!(check.label(Locale::English), "D-pad Right");
+        assert_eq!(check.label(Locale::Japanese), "十字 右");
+        assert_eq!(check.status(Locale::English), "Press");
+
+        input.update(Code::Button(key), 1, true, now);
+        let check = input.test.as_ref().unwrap().checks().next().unwrap();
+        assert_eq!(check.status(Locale::English), "Release");
+        assert_eq!(check.status(Locale::Japanese), "離す");
+
+        input.update(Code::Button(key), 0, true, now);
+        assert!(input.test.as_ref().unwrap().cleared());
     }
 
     #[test]
