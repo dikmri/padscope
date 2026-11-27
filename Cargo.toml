@@ -1,0 +1,13 @@
+[package]
+name = "padscope"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "A native Linux gamepad input and connection diagnostic utility"
+
+[dependencies]
+evdev = "0.13.2"
+# Pin the upstream scroll redraw fix until a crates.io release includes it.
+kargui = { git = "https://github.com/dikmri/kargui", rev = "9556ef0b5e7c44fa17f5073ed8f593a9e1c640ac" }
+nix = { version = "0.29", features = ["inotify", "ioctl"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
